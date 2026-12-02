@@ -77,6 +77,9 @@
   .ocr-img{width:100%;max-height:160px;object-fit:contain;border-radius:8px;background:#f0f2f5;margin:8px 0}
   .ocr-val{font-size:22px;font-weight:700;text-align:center;letter-spacing:1px}
   .ocr-kind{text-align:center;font-size:13px;margin-top:4px}
+  .snbox{margin-top:8px;padding:8px 10px;border:1px dashed #9cc3ea;border-radius:10px;background:#f5f9fd}
+  .req{color:var(--err);font-weight:700}
+  .tag{display:inline-block;font-size:12px;background:#e8f0fa;color:var(--pri);border-radius:6px;padding:1px 7px;margin-inline-start:6px;vertical-align:middle}
   .hidden{display:none!important}
 </style>
 </head>
@@ -308,7 +311,7 @@ function setMode(m) {
 function findAsset(raw) {
   const v = String(raw || '').trim().toLowerCase();
   if (!v) return;
-  const a = S.assets.find((x) => [x.assetNo, x.newBarcode, x.oldBarcode].some((f) => f && f.toLowerCase() === v));
+  const a = S.assets.find((x) => [x.assetNo, x.newBarcode, x.oldBarcode, x.serialNumber].some((f) => f && f.toLowerCase() === v));
   if (!a) { S.single = null; render(); return toast('ما لقيت أصل بهذا الرقم/الباركود في مجموعتك: ' + raw, 4000); }
   S.single = a.assetNo; render();
   const c = $('a-' + a.assetNo); if (c) c.classList.add('focus');
@@ -322,7 +325,7 @@ function matches(a) {
   if (S.filter === 'done' && !isDone(a)) return false;
   if (!S.q) return true;
   const q = S.q.toLowerCase();
-  return [a.assetNo, a.desc, a.employee, a.employeeId, a.oldBarcode, a.newBarcode].some((v) => (v || '').toLowerCase().includes(q));
+  return [a.assetNo, a.desc, a.employee, a.employeeId, a.serialNumber, a.oldBarcode, a.newBarcode].some((v) => (v || '').toLowerCase().includes(q));
 }
 function render() {
   const list = $('list');
@@ -347,6 +350,7 @@ function render() {
 function field(label, cls, value, a, key, withCam) {
   const input = el('input', { type: 'text', class: cls, 'data-k': key, autocomplete: 'off', maxlength: key === 'employee' ? '120' : key === 'employeeId' ? '15' : '64' });
   if (key === 'employeeId') { input.setAttribute('inputmode', 'numeric'); }
+  if (key === 'serialNumber') { input.setAttribute('autocapitalize', 'characters'); input.setAttribute('maxlength', '40'); input.addEventListener('blur', () => { input.value = input.value.replace(/\s+/g, '').toUpperCase(); }); }
   if (key === 'newBarcode' || key === 'oldBarcode') { input.setAttribute('autocapitalize', 'characters'); input.setAttribute('placeholder', key === 'newBarcode' ? 'SPLC000001' : 'SPL0130008'); input.addEventListener('blur', () => { input.value = input.value.trim().toUpperCase(); }); }
   input.value = value || '';
   const kids = [el('label', { text: label })];
@@ -376,8 +380,14 @@ function card(a) {
   c.dataset.method = d ? d.method : 'Manual';
   c.dataset.status = d ? d.status : (a.status || 'موجود');
   const tick = el('div', { class: 'tick' });
-  c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc })]), tick]));
+  c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc }, [a.needsSerial ? el('span', { class: 'tag', text: '💻 لابتوب' }) : null])]), tick]));
   c.appendChild(el('div', { class: 'who hidden' }));
+  // الرقم التسلسلي: يظهر للابتوب فقط، تحت اسم الأصل، وإلزامي لو الأصل موجود
+  if (a.needsSerial) {
+    const sf = field('🔢 الرقم التسلسلي (S/N)', 'ltr', v.serialNumber, a, 'serialNumber', true);
+    sf.querySelector('label').appendChild(el('span', { class: 'req', text: ' *' }));
+    c.appendChild(el('div', { class: 'snbox' }, [sf]));
+  }
   c.appendChild(el('div', { class: 'grid' }, [
     field('👤 اسم الموظف المسجل عليه الأصل', '', v.employee, a, 'employee', false),
     field('🪪 رقم هوية الموظف', 'ltr', v.employeeId, a, 'employeeId', false),
@@ -420,11 +430,11 @@ function applyState(c, a) {
 }
 function refreshInputs(c, a) {
   const set = (k, v) => { const i = c.querySelector(`[data-k="${k}"]`); if (i && document.activeElement !== i) i.value = v || ''; };
-  set('employee', a.employee); set('employeeId', a.employeeId); set('newBarcode', a.newBarcode); set('oldBarcode', a.oldBarcode);
+  set('employee', a.employee); set('employeeId', a.employeeId); set('serialNumber', a.serialNumber); set('newBarcode', a.newBarcode); set('oldBarcode', a.oldBarcode);
 }
 function readCard(c, no) {
-  const val = (k) => (c.querySelector(`[data-k="${k}"]`).value || '').trim();
-  return { assetNo: no, newBarcode: val('newBarcode').toUpperCase(), oldBarcode: val('oldBarcode').toUpperCase(), employee: val('employee'), employeeId: val('employeeId'), status: c.dataset.status, method: c.dataset.method };
+  const val = (k) => { const i = c.querySelector(`[data-k="${k}"]`); return i ? (i.value || '').trim() : ''; };
+  return { assetNo: no, newBarcode: val('newBarcode').toUpperCase(), oldBarcode: val('oldBarcode').toUpperCase(), employee: val('employee'), employeeId: val('employeeId'), serialNumber: val('serialNumber').replace(/\s+/g, '').toUpperCase(), status: c.dataset.status, method: c.dataset.method };
 }
 function refreshSaveAll() { $('saveAll').textContent = `حفظ الكل (${S.dirty.size})`; $('saveAll').disabled = !S.dirty.size; }
 function markDirty(no, method) {
@@ -438,7 +448,11 @@ function markDirty(no, method) {
   refreshSaveAll();
 }
 function collect(no) { const c = $('a-' + no); return c ? readCard(c, no) : S.drafts.get(no); }
+const SERIAL_RE = /^[A-Z0-9][A-Z0-9\-\/.]{2,39}$/;
 function precheck(it) {
+  const a = S.byNo.get(it.assetNo);
+  if (it.serialNumber && !SERIAL_RE.test(it.serialNumber)) return 'الرقم التسلسلي: حروف إنجليزية وأرقام فقط (3 إلى 40 خانة)';
+  if (a && a.needsSerial && it.status === 'موجود' && !it.serialNumber) return 'الرقم التسلسلي مطلوب للابتوب';
   for (const k of ['newBarcode', 'oldBarcode']) if (it[k] && !BARCODE_RE.test(it[k])) return 'باركود غير صالح (أحرف إنجليزية وأرقام فقط)';
   if (it.employeeId && !/^[0-9٠-٩]{1,15}$/.test(it.employeeId)) return 'رقم هوية الموظف: أرقام فقط (حتى 15 رقم)';
   if (it.status === 'موجود' && !it.newBarcode) return 'الباركود الجديد مطلوب';
@@ -471,7 +485,7 @@ async function send(items) {
     okCount++;
     const it = items.find((x) => x.assetNo === res.assetNo);
     const a = S.byNo.get(res.assetNo);
-    Object.assign(a, { newBarcode: it.newBarcode, oldBarcode: it.oldBarcode, employee: it.employee, employeeId: it.employeeId, status: it.status, date: res.date, time: res.time, invEmp: S.emp });
+    Object.assign(a, { newBarcode: it.newBarcode, oldBarcode: it.oldBarcode, employee: it.employee, employeeId: it.employeeId, serialNumber: it.serialNumber, status: it.status, date: res.date, time: res.time, invEmp: S.emp });
     S.dirty.delete(res.assetNo); S.drafts.delete(res.assetNo); S.overwrite.delete(res.assetNo);
     delete S.claims[res.assetNo]; S.claimedAt.delete(res.assetNo);
     const c = $('a-' + res.assetNo);
@@ -597,7 +611,7 @@ function applyUpdates(r) {
     r.assets.forEach((n) => {
       const a = S.byNo.get(n.assetNo);
       if (!a) return;
-      const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId'].some((k) => (a[k] || '') !== (n[k] || ''));
+      const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId', 'serialNumber'].some((k) => (a[k] || '') !== (n[k] || ''));
       if (!changed) return;
       if (n.invEmp && n.invEmp !== S.emp && (a.invEmp !== n.invEmp || a.time !== n.time)) byOthers++;
       Object.assign(a, n);
@@ -719,6 +733,7 @@ async function ocrPhoto(file) {
   let url = '';
   try {
     const w = await getOcr();
+    const forSerial = !!(scanTarget && scanTarget.input && scanTarget.input.dataset.k === 'serialNumber');
     const L = await loadImage(file); url = L.url;
     const img = L.img, k = Math.min(1, 1400 / img.width), W = Math.round(img.width * k), H = Math.round(img.height * k);
     const bh = Math.max(40, Math.round(H * 0.16)), step = Math.max(10, Math.round(bh / 3)), votes = {};
@@ -731,7 +746,10 @@ async function ocrPhoto(file) {
       for (let i = 0; i < px.length; i += 4) { const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; px[i] = px[i + 1] = px[i + 2] = y > 150 ? 255 : 0; }
       g.putImageData(d, 0, 0);
       const { data } = await w.recognize(cv);
-      const c = normalizeOcr(data.text);
+      // خانة الرقم التسلسلي: أطول كلمة حروف/أرقام (5–40). غيرها: صيغة ملصق SPL
+      const c = forSerial
+        ? (String(data.text).toUpperCase().match(/[A-Z0-9][A-Z0-9\-\/.]{4,39}/g) || []).filter((x) => /\d/.test(x)).sort((a, b) => b.length - a.length)[0] || ''
+        : normalizeOcr(data.text);
       if (c) votes[c] = (votes[c] || 0) + 1;
     }
     const best = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || '';
@@ -752,9 +770,12 @@ function showOcrConfirm(code, preview) {
 }
 function updOcrKind() {
   const k = classifyBarcode($('ocrVal').value);
-  $('ocrKind').textContent = k === 'new' ? '✓ باركود جديد (SPLC)' : k === 'old' ? '✓ باركود قديم (SPL)' : '⚠ الصيغة غير معروفة — صحح الرقم من الصورة';
-  $('ocrKind').style.color = k ? 'var(--ok)' : 'var(--warn)';
-  $('ocrOk').disabled = !k && !(scanTarget && scanTarget.find && $('ocrVal').value.trim());
+  const isSerial = scanTarget && scanTarget.input && scanTarget.input.dataset.k === 'serialNumber';
+  $('ocrKind').textContent = k === 'new' ? '✓ باركود جديد (SPLC)' : k === 'old' ? '✓ باركود قديم (SPL)'
+    : isSerial ? 'رقم تسلسلي — قارنه بالملصق وصحّحه لو فيه خطأ' : '⚠ الصيغة غير معروفة — صحح الرقم من الصورة';
+  $('ocrKind').style.color = k ? 'var(--ok)' : isSerial ? 'var(--ink)' : 'var(--warn)';
+  const free = scanTarget && (scanTarget.find || (scanTarget.input && scanTarget.input.dataset.k === 'serialNumber'));
+  $('ocrOk').disabled = !k && !(free && $('ocrVal').value.trim());
 }
 function closeOcr() { $('ocrModal').style.display = 'none'; const u = $('ocrImg').src; if (u.startsWith('blob:')) URL.revokeObjectURL(u); }
 
