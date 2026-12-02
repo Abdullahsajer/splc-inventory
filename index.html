@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>جرد أصول SPL</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--ink:#1d2733;--mut:#6b7785;--line:#dde3ea;--pri:#0b5cad;--ok:#1e8a4c;--okbg:#eaf7ef;--warn:#b26a00;--err:#c0392b;--errbg:#fdecea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:10px 14px}
+  header h1{margin:0;font-size:17px}
+  header .sub{font-size:13px;opacity:.9;margin-top:2px}
+  .wrap{max-width:760px;margin:0 auto;padding:12px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+  select,input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;font-size:16px;background:#fff;color:var(--ink)}
+  input[type=text]:focus,select:focus{outline:2px solid #9cc3ea;border-color:var(--pri)}
+  input.ltr{direction:ltr;text-align:left;font-family:Consolas,monospace}
+  button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:11px 14px}
+  .btn{background:var(--pri);color:#fff;font-weight:600}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn-ghost{background:#eef3f8;color:var(--pri)}
+  .btn-ok{background:var(--ok);color:#fff;font-weight:600}
+  .bar{position:sticky;top:54px;z-index:4;background:var(--bg);padding:8px 0 6px}
+  .prog{height:9px;background:#dfe6ee;border-radius:6px;overflow:hidden}
+  .prog>i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+  .row{display:flex;gap:8px;align-items:center}
+  .row>*{flex:1}
+  .chips{display:flex;gap:6px;margin-top:8px}
+  .chip{flex:0 0 auto;padding:6px 12px;border-radius:20px;background:#fff;border:1px solid var(--line);font-size:13px}
+  .chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;border-inline-start:5px solid var(--line);scroll-margin-top:150px}
+  .card.dirty{border-inline-start-color:var(--warn)}
+  .card.done{border-inline-start-color:var(--ok);background:var(--okbg)}
+  .card.bad{border-inline-start-color:var(--err);background:var(--errbg)}
+  .card.focus{box-shadow:0 0 0 3px #9cc3ea}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .ano{font-weight:700;direction:ltr;font-family:Consolas,monospace}
+  .desc{font-size:14px;color:var(--mut);margin-top:2px}
+  .tick{font-size:13px;color:var(--ok);font-weight:700;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:1fr;gap:4px;margin-top:6px}
+  @media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+  .inp{display:flex;gap:6px}
+  .inp input{flex:1}
+  .cam{flex:0 0 46px;background:#eef3f8;color:var(--pri);font-size:20px;padding:0}
+  .status{display:flex;gap:6px;margin-top:10px}
+  .status button{flex:1;background:#eef3f8;color:var(--ink);padding:9px;font-size:14px}
+  .status button.on.found{background:var(--ok);color:#fff}
+  .status button.on.missing{background:var(--err);color:#fff}
+  .actions{display:flex;gap:8px;margin-top:10px}
+  .actions .btn-ok{flex:1}
+  .msg{font-size:13px;color:var(--err);margin-top:6px}
+  .empty{text-align:center;color:var(--mut);padding:30px}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;display:none;max-width:90%}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:30;display:none;align-items:center;justify-content:center;padding:12px}
+  .modal .box{background:#fff;border-radius:12px;padding:12px;width:100%;max-width:440px}
+  #reader{width:100%;min-height:220px;background:#000;border-radius:8px;overflow:hidden}
+  .hint{font-size:13px;color:var(--mut);margin:8px 0}
+  .modes{display:flex;gap:6px;margin:8px 0}
+  .mode{flex:1;background:#fff;border:1px solid var(--line);padding:9px 6px;font-size:14px;font-weight:600;color:var(--ink)}
+  .mode.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .note{font-size:12px;color:var(--mut);margin-top:3px}
+  .note.chg{color:var(--warn);font-weight:600}
+  .msg.warn{color:var(--warn)}
+  .card.warned{border-inline-start-color:var(--warn)}
+  .card.other{background:#eef0f3;border-inline-start-color:#9aa5b1}
+  .card.other .grid,.card.other .status{opacity:.55}
+  .card.locked{background:#fff6e5;border-inline-start-color:var(--warn)}
+  .card.locked .grid,.card.locked .status{opacity:.55}
+  .who{font-size:13px;font-weight:700;margin:8px 0 2px;padding:7px 9px;border-radius:8px;background:#e3e7ec;color:#3d4955}
+  .card.locked .who{background:#ffe7bf;color:#7a4a00}
+  .live{font-size:12px;color:var(--mut);margin-inline-start:6px}
+  .live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-inline-end:4px;vertical-align:middle}
+  .live.off i{background:var(--err)}
+  .ocr-img{width:100%;max-height:160px;object-fit:contain;border-radius:8px;background:#f0f2f5;margin:8px 0}
+  .ocr-val{font-size:22px;font-weight:700;text-align:center;letter-spacing:1px}
+  .ocr-kind{text-align:center;font-size:13px;margin-top:4px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>جرد أصول SPL</h1>
+  <div class="sub" id="who">اختر مجموعة الجرد واسمك للبدء</div>
+</header>
+
+<div class="wrap">
+  <!-- الخطوة 1: الدخول -->
+  <section id="login" class="panel">
+    <label for="team">مجموعة الجرد</label>
+    <select id="team"><option value="">جاري التحميل…</option></select>
+    <label for="empSel">اسم الجارد</label>
+    <select id="empSel" class="hidden"></select>
+    <input type="text" id="empTxt" class="hidden" placeholder="اكتب اسمك الكامل" maxlength="80">
+    <div style="margin-top:14px"><button class="btn" id="start" disabled style="width:100%">ابدأ الجرد</button></div>
+  </section>
+
+  <!-- الخطوة 2: القائمة -->
+  <section id="work" class="hidden">
+    <div class="bar">
+      <div class="row" style="margin-bottom:6px">
+        <div style="font-size:14px"><b id="cnt">0 / 0</b> تم جردها <span class="live" id="live"><i></i>مباشر</span></div>
+        <div style="text-align:left;flex:0 0 auto">
+          <button class="btn-ghost" id="switch" style="padding:7px 10px;font-size:13px">تغيير</button>
+          <button class="btn" id="saveAll" style="padding:7px 10px;font-size:13px" disabled>حفظ الكل (0)</button>
+        </div>
+      </div>
+      <div class="prog"><i id="pbar"></i></div>
+      <div class="modes">
+        <button class="mode on" data-m="list">📋 القائمة</button>
+        <button class="mode" data-m="scan">📷 باركود</button>
+        <button class="mode" data-m="manual">⌨️ يدوي</button>
+      </div>
+      <div id="listTools">
+        <input type="text" id="q" placeholder="فلترة بالرقم أو الباركود أو الاسم…">
+        <div class="chips">
+          <button class="chip on" data-f="pending">المتبقي</button>
+          <button class="chip" data-f="done">تم جرده</button>
+          <button class="chip" data-f="all">الكل</button>
+        </div>
+      </div>
+      <div id="manualTools" class="hidden">
+        <div class="inp"><input type="text" id="manualQ" class="ltr" placeholder="رقم الأصل أو الباركود" autocomplete="off"><button class="btn" id="manualGo" style="flex:0 0 auto">بحث</button></div>
+      </div>
+      <div id="scanTools" class="hidden"><button class="btn" id="scanGo" style="width:100%">📷 امسح باركود الأصل</button></div>
+    </div>
+    <div id="list"></div>
+  </section>
+</div>
+
+<div class="modal" id="scanModal">
+  <div class="box">
+    <div id="reader"></div>
+    <p class="hint" id="scanHint">وجّه الكاميرا على الباركود</p>
+    <input type="file" id="photo" accept="image/*" capture="environment" class="hidden">
+    <div class="row" style="margin-top:10px">
+      <button class="btn-ghost" id="showFallback">📸 تصوير (يقرأ الرقم المكتوب)</button>
+      <button class="btn" id="closeScan">إغلاق</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="ocrModal">
+  <div class="box">
+    <b>تأكد من الرقم المقروء من الصورة</b>
+    <img id="ocrImg" class="ocr-img" alt="">
+    <input type="text" id="ocrVal" class="ltr ocr-val" maxlength="64" autocapitalize="characters" autocomplete="off">
+    <div class="ocr-kind" id="ocrKind"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn-ghost" id="ocrCancel">إلغاء</button>
+      <button class="btn-ok" id="ocrOk">✓ صحيح، استخدمه</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+'use strict';
+/* ---------- الحالة ---------- */
+// drafts: تعديلات ما انحفظت لكل أصل — تبقى حتى لو تغيّرت الفلترة أو طريقة الاختيار
+const S = { teams: [], team: '', emp: '', assets: [], byNo: new Map(), dirty: new Set(), drafts: new Map(), filter: 'pending', q: '', mode: 'list', single: null,
+  claims: {}, ver: 0, skew: 0, overwrite: new Set(), claimedAt: new Map() };
+const POLL_MS = window.__POLL_MS || 15000; // كل 15 ثانية يسحب تحديثات زملائه
+const BARCODE_RE = /^[A-Za-z0-9\-_.\/]{1,64}$/;
+// صيغ الملصقات (نفس Logic.gs): القديم SPL + 7 أرقام، الجديد SPLC + 6 أرقام
+const OLD_BC_RE = /^SPL\d{7}$/, NEW_BC_RE = /^SPLC\d{6}$/;
+function classifyBarcode(v) { v = String(v || '').trim().toUpperCase(); return NEW_BC_RE.test(v) ? 'new' : OLD_BC_RE.test(v) ? 'old' : ''; }
+/** نسخة من Logic.normalizeOcr — أي تعديل هناك يتعدل هنا */
+function normalizeOcr(text) {
+  const s = String(text || '').toUpperCase().replace(/[^A-Z0-9$|(]/g, '');
+  const S0 = { '5': 'S', '$': 'S' }, L2 = { '1': 'L', 'I': 'L', '|': 'L' }, C3 = { 'C': 1, 'G': 1, '(': 1 };
+  const D = { 'O': '0', 'D': '0', 'Q': '0', 'I': '1', 'L': '1', '|': '1', 'S': '5', '$': '5', 'B': '8', 'Z': '2', 'G': '6', 'T': '7' };
+  const digits = (x) => x.split('').map((c) => D[c] || c).join('');
+  for (let i = 0; i + 10 <= s.length; i++) {
+    const p = (S0[s[i]] || s[i]) + s[i + 1] + (L2[s[i + 2]] || s[i + 2]);
+    if (p !== 'SPL') continue;
+    if (C3[s[i + 3]]) { const dn = digits(s.substr(i + 4, 6)); if (/^\d{6}$/.test(dn)) return 'SPLC' + dn; }
+    const dold = digits(s.substr(i + 3, 7));
+    if (/^\d{7}$/.test(dold)) return 'SPL' + dold;
+  }
+  return '';
+}
+const $ = (id) => document.getElementById(id);
+
+/* ---------- أدوات ---------- */
+/* ---------- الاتصال بالخادم ----------
+   نفس الملف يشتغل بطريقتين:
+   1) داخل Google (رابط /exec): google.script.run — بدون كاميرا مباشرة (Google يمنعها).
+   2) على GitHub Pages: fetch إلى API_URL — مع كاميرا مباشرة. */
+const API_URL = 'https://script.google.com/macros/s/AKfycby457D594CsyhEBjUEvThOipzSedU2W0yWz31sy-Sn44xtoh7u24ukPGL3taGa4GcV5/exec';
+const IN_GAS = !!(window.google && google.script && google.script.run);
+async function api(fn, ...args) {
+  if (IN_GAS) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+    });
+  }
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    // text/plain = بدون CORS preflight (Apps Script ما يدعمه)
+    const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }), signal: ctl.signal });
+    if (!r.ok) throw new Error('الخادم ما رد (' + r.status + ')');
+    return await r.json();
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'انتهت مهلة الاتصال — تأكد من الإنترنت' : (e.message || 'تعذر الاتصال'));
+  } finally { clearTimeout(t); }
+}
+function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+let toastT;
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastT); toastT = setTimeout(() => (t.style.display = 'none'), ms || 2500);
+}
+function el(tag, props, kids) {
+  const e = document.createElement(tag);
+  if (props) for (const k in props) {
+    if (k === 'text') e.textContent = props[k];
+    else if (k === 'class') e.className = props[k];
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), props[k]);
+    else e.setAttribute(k, props[k]);
+  }
+  (kids || []).forEach((c) => c && e.appendChild(c));
+  return e;
+}
+function isDone(a) { return a.status === 'موجود' || a.status === 'غير موجود'; }
+/** جرده زميل ثاني (مو أنا) */
+function doneByOther(a) { return isDone(a) && a.invEmp && a.invEmp !== S.emp; }
+/** محجوز الآن عند زميل */
+function lockedBy(no) {
+  const c = S.claims[no];
+  return c && c.by !== S.emp && c.until > Date.now() + S.skew ? c : null;
+}
+
+/* ---------- الدخول ---------- */
+async function init() {
+  try {
+    const r = await api('getTeams');
+    if (!r.ok) throw new Error(r.error);
+    S.teams = r.teams;
+    const sel = $('team');
+    sel.innerHTML = '';
+    sel.appendChild(el('option', { value: '', text: '— اختر المجموعة —' }));
+    r.teams.forEach((t) => sel.appendChild(el('option', { value: t.name, text: `${t.name}  (${t.done}/${t.total})` })));
+    const lastTeam = load('splc_team');
+    if (lastTeam && r.teams.some((t) => t.name === lastTeam)) { sel.value = lastTeam; onTeam(); }
+  } catch (e) {
+    $('team').innerHTML = '<option>تعذر التحميل — حدّث الصفحة</option>';
+    toast(e.message || 'تعذر الاتصال', 5000);
+  }
+}
+function onTeam() {
+  const t = S.teams.find((x) => x.name === $('team').value);
+  const sel = $('empSel'), txt = $('empTxt');
+  sel.classList.add('hidden'); txt.classList.add('hidden');
+  if (!t) return validateLogin();
+  const last = load('splc_emp');
+  if (t.members.length) {
+    sel.innerHTML = '';
+    sel.appendChild(el('option', { value: '', text: '— اختر اسمك —' }));
+    t.members.forEach((m) => sel.appendChild(el('option', { value: m, text: m })));
+    if (t.members.includes(last)) sel.value = last;
+    sel.classList.remove('hidden');
+  } else {
+    txt.value = last; txt.classList.remove('hidden');
+  }
+  validateLogin();
+}
+function currentEmp() {
+  return !$('empSel').classList.contains('hidden') ? $('empSel').value : $('empTxt').value.trim();
+}
+function validateLogin() { $('start').disabled = !($('team').value && currentEmp().length >= 3); }
+
+async function start() {
+  S.team = $('team').value; S.emp = currentEmp();
+  store('splc_team', S.team); store('splc_emp', S.emp);
+  $('start').disabled = true; $('start').textContent = 'جاري تحميل الأصول…';
+  try {
+    const r = await api('getAssets', S.team);
+    if (!r.ok) throw new Error(r.error);
+    S.assets = r.assets; S.byNo = new Map(r.assets.map((a) => [a.assetNo, a]));
+    S.dirty.clear(); S.drafts.clear(); S.single = null;
+    $('who').textContent = `${S.team} — الجارد: ${S.emp}`;
+    $('login').classList.add('hidden'); $('work').classList.remove('hidden');
+    S.claims = {}; S.ver = 0; S.overwrite.clear(); S.claimedAt.clear();
+    setMode('list'); updateProgress(); poll();
+  } catch (e) {
+    toast(e.message || 'تعذر التحميل', 5000);
+  } finally {
+    $('start').textContent = 'ابدأ الجرد'; validateLogin();
+  }
+}
+
+/* ---------- طريقة اختيار الأصل: قائمة / باركود / يدوي ---------- */
+function setMode(m) {
+  S.mode = m; S.single = null;
+  document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  $('listTools').classList.toggle('hidden', m !== 'list');
+  $('manualTools').classList.toggle('hidden', m !== 'manual');
+  $('scanTools').classList.toggle('hidden', m !== 'scan');
+  render();
+  if (m === 'manual') { $('manualQ').value = ''; $('manualQ').focus(); }
+}
+/** يدور الأصل برقم الأصل أو الباركود الجديد أو القديم — ضمن مجموعة الجارد فقط */
+function findAsset(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (!v) return;
+  const a = S.assets.find((x) => [x.assetNo, x.newBarcode, x.oldBarcode].some((f) => f && f.toLowerCase() === v));
+  if (!a) { S.single = null; render(); return toast('ما لقيت أصل بهذا الرقم/الباركود في مجموعتك: ' + raw, 4000); }
+  S.single = a.assetNo; render();
+  const c = $('a-' + a.assetNo); if (c) c.classList.add('focus');
+  if (doneByOther(a)) toast(`هذا الأصل جرده ${a.invEmp} الساعة ${a.time}`, 4000);
+  else claim(a.assetNo);
+}
+
+/* ---------- القائمة ---------- */
+function matches(a) {
+  if (S.filter === 'pending' && isDone(a)) return false;
+  if (S.filter === 'done' && !isDone(a)) return false;
+  if (!S.q) return true;
+  const q = S.q.toLowerCase();
+  return [a.assetNo, a.desc, a.employee, a.employeeId, a.oldBarcode, a.newBarcode].some((v) => (v || '').toLowerCase().includes(q));
+}
+function render() {
+  const list = $('list');
+  list.innerHTML = '';
+  if (S.mode !== 'list') {
+    if (!S.single) {
+      list.appendChild(el('div', { class: 'empty', text: S.mode === 'scan' ? 'اضغط "امسح باركود الأصل" — يقبل الباركود القديم أو الجديد أو رقم الأصل' : 'اكتب رقم الأصل أو الباركود واضغط بحث' }));
+      return;
+    }
+    list.appendChild(card(S.byNo.get(S.single)));
+    return;
+  }
+  const items = S.assets.filter(matches);
+  if (!items.length) {
+    list.appendChild(el('div', { class: 'empty', text: S.filter === 'pending' && !S.q ? '✓ خلصت كل أصول المجموعة' : 'لا توجد نتائج' }));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  items.forEach((a) => frag.appendChild(card(a)));
+  list.appendChild(frag);
+}
+function field(label, cls, value, a, key, withCam) {
+  const input = el('input', { type: 'text', class: cls, 'data-k': key, autocomplete: 'off', maxlength: key === 'employee' ? '120' : key === 'employeeId' ? '15' : '64' });
+  if (key === 'employeeId') { input.setAttribute('inputmode', 'numeric'); }
+  if (key === 'newBarcode' || key === 'oldBarcode') { input.setAttribute('autocapitalize', 'characters'); input.setAttribute('placeholder', key === 'newBarcode' ? 'SPLC000001' : 'SPL0130008'); input.addEventListener('blur', () => { input.value = input.value.trim().toUpperCase(); }); }
+  input.value = value || '';
+  const kids = [el('label', { text: label })];
+  const box = el('div', { class: 'inp' }, [input, withCam ? el('button', { class: 'cam', type: 'button', title: 'مسح بالكاميرا', text: '📷', onclick: () => openScanner({ input, assetNo: a.assetNo }) }) : null]);
+  kids.push(box);
+  let note = null;
+  if (key === 'employee') {
+    // يوضح الاسم المسجل حالياً، ويبيّن لو الجارد غيّره
+    note = el('div', { class: 'note' });
+    const upd = () => {
+      const changed = input.value.trim() !== (a.employee || '');
+      note.className = 'note' + (changed ? ' chg' : '');
+      note.textContent = changed ? `✎ بيتغيّر من: ${a.employee || '(فاضي)'}` : (a.employee ? 'الاسم المسجل حالياً في السجل' : 'فاضي في السجل — عبّه لو تعرف الموظف');
+    };
+    input.addEventListener('input', upd); upd();
+    kids.push(note);
+  }
+  input.addEventListener('input', () => markDirty(a.assetNo));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveOne(a.assetNo); } });
+  return el('div', null, kids);
+}
+function card(a) {
+  const done = isDone(a);
+  const d = S.drafts.get(a.assetNo);
+  const v = d || a;
+  const c = el('div', { class: 'card' + (done ? ' done' : '') + (S.dirty.has(a.assetNo) ? ' dirty' : ''), id: 'a-' + a.assetNo });
+  c.dataset.method = d ? d.method : 'Manual';
+  c.dataset.status = d ? d.status : (a.status || 'موجود');
+  const tick = el('div', { class: 'tick' });
+  c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc })]), tick]));
+  c.appendChild(el('div', { class: 'who hidden' }));
+  c.appendChild(el('div', { class: 'grid' }, [
+    field('👤 اسم الموظف المسجل عليه الأصل', '', v.employee, a, 'employee', false),
+    field('🪪 رقم هوية الموظف', 'ltr', v.employeeId, a, 'employeeId', false),
+    field('الباركود الجديد', 'ltr', v.newBarcode, a, 'newBarcode', true),
+    field('الباركود القديم', 'ltr', v.oldBarcode, a, 'oldBarcode', true)
+  ]));
+  const bF = el('button', { type: 'button', class: 'found', text: '✓ موجود' });
+  const bM = el('button', { type: 'button', class: 'missing', text: '✗ غير موجود' });
+  const setSt = (st) => { c.dataset.status = st; bF.classList.toggle('on', st === 'موجود'); bM.classList.toggle('on', st === 'غير موجود'); };
+  bF.onclick = () => { setSt('موجود'); markDirty(a.assetNo); };
+  bM.onclick = () => { setSt('غير موجود'); markDirty(a.assetNo); };
+  setSt(c.dataset.status);
+  c.appendChild(el('div', { class: 'status' }, [bF, bM]));
+  c.appendChild(el('div', { class: 'actions' }, [el('button', { class: 'btn-ok', type: 'button', text: done ? 'تحديث' : 'حفظ ✓', onclick: () => saveOne(a.assetNo) })]));
+  c.appendChild(el('div', { class: 'msg hidden' }));
+  // أول ما يلمس الجارد الأصل: يُحجز له
+  c.addEventListener('focusin', () => claim(a.assetNo));
+  applyState(c, a);
+  return c;
+}
+
+/** يحدّث شكل الكرت حسب: جرده زميل / محجوز عند زميل / جرده أنا / جديد */
+function applyState(c, a) {
+  const lock = lockedBy(a.assetNo);
+  const other = doneByOther(a) && !S.overwrite.has(a.assetNo);
+  c.classList.toggle('done', isDone(a) && !doneByOther(a));
+  c.classList.toggle('other', other && !lock);
+  c.classList.toggle('locked', !!lock);
+  c.querySelector('.tick').textContent = isDone(a) && !doneByOther(a) ? `✓ ${a.status} — ${a.date} ${a.time}` : '';
+  const who = c.querySelector('.who');
+  who.textContent = lock ? `🔒 ${lock.by} يجرد هذا الأصل الآن — اختر غيره`
+    : other ? `✓ جرده ${a.invEmp} — ${a.status} — ${a.time}` : '';
+  who.classList.toggle('hidden', !who.textContent);
+  const freeze = !!lock || other;
+  c.querySelectorAll('input, .status button, .cam').forEach((x) => (x.disabled = freeze));
+  const btn = c.querySelector('.btn-ok');
+  if (btn.dataset.arm) return;
+  btn.disabled = !!lock;
+  btn.textContent = lock ? 'محجوز' : other ? '✎ تعديل جرد زميلك' : isDone(a) ? 'تحديث' : 'حفظ ✓';
+}
+function refreshInputs(c, a) {
+  const set = (k, v) => { const i = c.querySelector(`[data-k="${k}"]`); if (i && document.activeElement !== i) i.value = v || ''; };
+  set('employee', a.employee); set('employeeId', a.employeeId); set('newBarcode', a.newBarcode); set('oldBarcode', a.oldBarcode);
+}
+function readCard(c, no) {
+  const val = (k) => (c.querySelector(`[data-k="${k}"]`).value || '').trim();
+  return { assetNo: no, newBarcode: val('newBarcode').toUpperCase(), oldBarcode: val('oldBarcode').toUpperCase(), employee: val('employee'), employeeId: val('employeeId'), status: c.dataset.status, method: c.dataset.method };
+}
+function refreshSaveAll() { $('saveAll').textContent = `حفظ الكل (${S.dirty.size})`; $('saveAll').disabled = !S.dirty.size; }
+function markDirty(no, method) {
+  S.dirty.add(no);
+  const c = $('a-' + no);
+  if (c) {
+    c.classList.add('dirty'); c.classList.remove('bad');
+    if (method === 'Scan') c.dataset.method = 'Scan';
+    S.drafts.set(no, readCard(c, no));
+  }
+  refreshSaveAll();
+}
+function collect(no) { const c = $('a-' + no); return c ? readCard(c, no) : S.drafts.get(no); }
+function precheck(it) {
+  for (const k of ['newBarcode', 'oldBarcode']) if (it[k] && !BARCODE_RE.test(it[k])) return 'باركود غير صالح (أحرف إنجليزية وأرقام فقط)';
+  if (it.employeeId && !/^[0-9٠-٩]{1,15}$/.test(it.employeeId)) return 'رقم هوية الموظف: أرقام فقط (حتى 15 رقم)';
+  if (it.status === 'موجود' && !it.newBarcode) return 'الباركود الجديد مطلوب';
+  if (it.newBarcode && !NEW_BC_RE.test(it.newBarcode.toUpperCase())) {
+    return OLD_BC_RE.test(it.newBarcode.toUpperCase()) ? 'هذا باركود قديم (SPL + 7 أرقام) — حطه في خانة الباركود القديم' : 'الباركود الجديد لازم يكون SPLC + 6 أرقام (مثال SPLC000001)';
+  }
+  return '';
+}
+function showErr(no, msg) {
+  const c = $('a-' + no); if (!c) return;
+  const m = c.querySelector('.msg'); m.textContent = msg; m.classList.toggle('hidden', !msg); m.classList.remove('warn');
+  c.classList.toggle('bad', !!msg); c.classList.remove('warned');
+}
+/** تنبيه أصفر: انحفظ الأصل بس فيه نقص (مثل رقم الهوية) */
+function showWarn(no, msg) {
+  const c = $('a-' + no); if (!c || !msg) return;
+  const m = c.querySelector('.msg'); m.textContent = '⚠ ' + msg + ' — انحفظ الأصل بدونه'; m.classList.remove('hidden'); m.classList.add('warn');
+  c.classList.add('warned');
+}
+
+/* ---------- الحفظ ---------- */
+async function send(items) {
+  let needSync = false;
+  items = items.map((x) => ({ ...x, overwrite: S.overwrite.has(x.assetNo) }));
+  const r = await api('saveAssets', { team: S.team, inventoryEmployee: S.emp, items });
+  if (!r.ok) throw new Error(r.error);
+  let okCount = 0;
+  r.results.forEach((res) => {
+    if (!res.ok) { showErr(res.assetNo, res.error); if (res.code) needSync = true; return; }
+    okCount++;
+    const it = items.find((x) => x.assetNo === res.assetNo);
+    const a = S.byNo.get(res.assetNo);
+    Object.assign(a, { newBarcode: it.newBarcode, oldBarcode: it.oldBarcode, employee: it.employee, employeeId: it.employeeId, status: it.status, date: res.date, time: res.time, invEmp: S.emp });
+    S.dirty.delete(res.assetNo); S.drafts.delete(res.assetNo); S.overwrite.delete(res.assetNo);
+    delete S.claims[res.assetNo]; S.claimedAt.delete(res.assetNo);
+    const c = $('a-' + res.assetNo);
+    if (c) {
+      showErr(res.assetNo, '');
+      c.classList.remove('dirty'); c.classList.add('done');
+      c.dataset.method = 'Manual';
+      applyState(c, a);
+      showWarn(res.assetNo, res.warning);
+      const n = c.querySelector('.note'); if (n) { n.className = 'note'; n.textContent = 'الاسم المسجل حالياً في السجل'; }
+    }
+  });
+  refreshSaveAll();
+  updateProgress();
+  if (needSync) poll();
+  return okCount;
+}
+async function saveOne(no) {
+  const a = S.byNo.get(no), c = $('a-' + no);
+  if (lockedBy(no)) return toast('الأصل محجوز عند زميلك');
+  if (doneByOther(a) && !S.overwrite.has(no)) {
+    // تأكيد بضغطتين بدل نافذة confirm
+    const btn = c.querySelector('.btn-ok');
+    if (!btn.dataset.arm) {
+      btn.dataset.arm = '1'; btn.textContent = 'اضغط مرة ثانية لتأكيد التعديل';
+      setTimeout(() => { delete btn.dataset.arm; applyState(c, a); }, 4000);
+      return;
+    }
+    delete btn.dataset.arm; S.overwrite.add(no); applyState(c, a); claim(no, true);
+    return toast('تقدر تعدّل الآن — التعديل بيتسجل باسمك في السجل');
+  }
+  const it = collect(no);
+  const err = precheck(it);
+  if (err) return showErr(no, err);
+  const btn = $('a-' + no).querySelector('.btn-ok');
+  btn.disabled = true; btn.textContent = 'جاري الحفظ…';
+  try {
+    const ok = await send([it]);
+    if (ok) {
+      if (navigator.vibrate) navigator.vibrate(60);
+      if (S.mode === 'list') goNext(no);
+      else {
+        toast('✓ تم حفظ ' + no);
+        if (S.mode === 'manual') { $('manualQ').value = ''; $('manualQ').focus(); }
+      }
+    }
+  } catch (e) {
+    showErr(no, e.message || 'تعذر الحفظ — تأكد من الإنترنت');
+  } finally {
+    btn.disabled = false; if (btn.textContent === 'جاري الحفظ…') applyState($('a-' + no), S.byNo.get(no));
+  }
+}
+async function saveAll() {
+  const items = [], bad = [];
+  S.dirty.forEach((no) => { const it = collect(no); if (!it) return; const e = precheck(it); e ? (bad.push(no), showErr(no, e)) : items.push(it); });
+  if (!items.length) return toast(bad.length ? 'صحح الأخطاء المعلّمة بالأحمر' : 'لا يوجد تعديلات');
+  $('saveAll').disabled = true; $('saveAll').textContent = 'جاري الحفظ…';
+  let saved = 0;
+  try {
+    for (let i = 0; i < items.length; i += 50) saved += await send(items.slice(i, i + 50));
+    toast(`تم حفظ ${saved} أصل` + (bad.length || saved < items.length ? ' — راجع الأصول المعلّمة بالأحمر' : ''), 3500);
+  } catch (e) {
+    toast(e.message || 'تعذر الحفظ — تأكد من الإنترنت', 5000);
+  } finally {
+    refreshSaveAll();
+  }
+}
+function goNext(no) {
+  let c = $('a-' + no).nextElementSibling;
+  while (c && (c.classList.contains('done') || c.classList.contains('other') || c.classList.contains('locked'))) c = c.nextElementSibling;
+  if (!c) return toast('✓ تم الحفظ');
+  document.querySelectorAll('.card.focus').forEach((x) => x.classList.remove('focus'));
+  c.classList.add('focus');
+  c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function updateProgress() {
+  const done = S.assets.filter(isDone).length, total = S.assets.length;
+  const mine = S.assets.filter((a) => isDone(a) && a.invEmp === S.emp).length;
+  $('cnt').textContent = `${done} / ${total}`;
+  $('cnt').title = `منها ${mine} بواسطتك`;
+  $('pbar').style.width = (total ? (done / total) * 100 : 0) + '%';
+}
+
+/* ---------- المزامنة مع الزملاء ---------- */
+/** يحجز الأصل (يتجدد كل دقيقة لو الجارد لسا شغال عليه) */
+async function claim(no, force) {
+  const last = S.claimedAt.get(no) || 0;
+  if (!force && Date.now() - last < 60000) return;
+  if (lockedBy(no)) return;
+  S.claimedAt.set(no, Date.now());
+  try {
+    const r = await api('claimAsset', S.team, S.emp, no);
+    if (r.ok) S.claims[no] = { by: S.emp, until: r.until };
+    else if (r.by) {
+      S.claims[no] = { by: r.by, until: r.until };
+      const c = $('a-' + no); if (c) applyState(c, S.byNo.get(no));
+      toast(`🔒 ${r.by} يجرد هذا الأصل الآن`, 3500);
+    }
+  } catch (e) { S.claimedAt.delete(no); }
+}
+let pollT;
+async function poll() {
+  clearTimeout(pollT);
+  if (!S.team || $('work').classList.contains('hidden')) return;
+  try {
+    const r = await api('getUpdates', S.team, S.ver);
+    if (!r.ok) throw new Error(r.error);
+    applyUpdates(r);
+    $('live').classList.remove('off'); $('live').lastChild.textContent = 'مباشر';
+  } catch (e) {
+    $('live').classList.add('off'); $('live').lastChild.textContent = 'غير متصل';
+  } finally {
+    pollT = setTimeout(poll, document.hidden ? POLL_MS * 4 : POLL_MS);
+  }
+}
+function applyUpdates(r) {
+  S.skew = r.now - Date.now();
+  const touched = new Set([...Object.keys(S.claims), ...Object.keys(r.claims || {})]);
+  S.claims = r.claims || {};
+  let byOthers = 0;
+  if (r.assets) {
+    S.ver = r.now;
+    r.assets.forEach((n) => {
+      const a = S.byNo.get(n.assetNo);
+      if (!a) return;
+      const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId'].some((k) => (a[k] || '') !== (n[k] || ''));
+      if (!changed) return;
+      if (n.invEmp && n.invEmp !== S.emp && (a.invEmp !== n.invEmp || a.time !== n.time)) byOthers++;
+      Object.assign(a, n);
+      touched.add(n.assetNo);
+    });
+  }
+  touched.forEach((no) => {
+    const c = $('a-' + no), a = S.byNo.get(no);
+    if (!c || !a) return;
+    if (!S.dirty.has(no)) refreshInputs(c, a);
+    applyState(c, a);
+  });
+  if (byOthers) toast(`زملاؤك جردوا ${byOthers} أصل — تضللت عندك`);
+  updateProgress();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+/* ---------- المسح بالكاميرا ---------- */
+let scanner = null, scanTarget = null;
+function formats() {
+  if (typeof Html5QrcodeSupportedFormats === 'undefined') return undefined;
+  const F = Html5QrcodeSupportedFormats;
+  return [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX];
+}
+// Apps Script يمنع الكاميرا المباشرة داخل إطاره، فنفتح كاميرا الجوال (تصوير) مباشرة.
+// لو انتقلت الواجهة لاستضافة خارج Google، غيّرها إلى true للمسح المباشر.
+const LIVE_CAMERA = window.__LIVE_CAMERA !== undefined ? window.__LIVE_CAMERA === true : !IN_GAS;
+function openPhoto(target) {
+  scanTarget = target;
+  $('photo').click(); // لازم يكون داخل ضغطة المستخدم عشان iPhone يفتح الكاميرا
+}
+async function openScanner(target) {
+  if (!LIVE_CAMERA) return openPhoto(target);
+  scanTarget = target;
+  $('scanModal').style.display = 'flex';
+  $('scanHint').textContent = 'وجّه الكاميرا على الباركود';
+  if (typeof Html5Qrcode === 'undefined') return showFallback('مكتبة المسح ما تحمّلت — صوّر الباركود');
+  try {
+    scanner = new Html5Qrcode('reader', { formatsToSupport: formats(), verbose: false });
+    await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 130 } }, onScanned, () => {});
+  } catch (e) {
+    console.warn('camera', e);
+    showFallback('تعذر فتح الكاميرا المباشرة — صوّر الباركود بدلها');
+  }
+}
+function showFallback(msg) {
+  if (msg) $('scanHint').textContent = msg + ' — اضغط "📸 تصوير"';
+}
+async function closeScanner() {
+  $('scanModal').style.display = 'none';
+  if (scanner) { try { if (scanner.isScanning) await scanner.stop(); scanner.clear(); } catch (e) {} scanner = null; }
+}
+function onScanned(text) {
+  const v = String(text || '').trim();
+  closeScanner();
+  if (!BARCODE_RE.test(v)) return toast('الباركود المقروء غير صالح: ' + v.slice(0, 30), 4000);
+  if (navigator.vibrate) navigator.vibrate(80);
+  applyScan(v.toUpperCase());
+}
+/** يحط القيمة المقروءة في الخانة الصح حسب صيغتها (قديم/جديد) */
+function applyScan(v) {
+  if (!scanTarget) return;
+  if (scanTarget.find) return findAsset(v);
+  const c = $('a-' + scanTarget.assetNo);
+  const kind = classifyBarcode(v);
+  let input = scanTarget.input, note = '';
+  if (kind && c) {
+    const want = kind === 'new' ? 'newBarcode' : 'oldBarcode';
+    if (input.dataset.k !== want) { input = c.querySelector(`[data-k="${want}"]`); note = kind === 'new' ? ' — جديد، انحط في خانة الجديد' : ' — قديم، انحط في خانة القديم'; }
+  }
+  input.value = v;
+  markDirty(scanTarget.assetNo, 'Scan');
+  toast('تمت القراءة: ' + v + note, note ? 3500 : 2500);
+}
+async function onPhoto(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  toast('جاري قراءة الباركود…', 8000);
+  try {
+    if (scanner && scanner.isScanning) await scanner.stop();
+    if (typeof Html5Qrcode === 'undefined') throw new Error('no lib');
+    const reader = new Html5Qrcode('reader', { formatsToSupport: formats(), verbose: false });
+    const text = await reader.scanFile(f, false);
+    onScanned(text);
+  } catch (err) {
+    // الباركود ما انقرأ — نجرب نقرأ الرقم المكتوب تحته
+    await closeScanner();
+    await ocrPhoto(f);
+  } finally { e.target.value = ''; }
+}
+
+/* ---------- قراءة الرقم المكتوب (OCR) — بديل لما الباركود ما ينقرأ ---------- */
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+let ocrWorker = null;
+function loadScript(src) {
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('تعذر تحميل مكتبة القراءة')); document.head.appendChild(sc); });
+}
+async function getOcr() {
+  if (ocrWorker) return ocrWorker;
+  if (typeof Tesseract === 'undefined') await loadScript(TESS_URL);
+  ocrWorker = await Tesseract.createWorker('eng');
+  await ocrWorker.setParameters({ tessedit_pageseg_mode: '7' }); // سطر واحد لكل شريحة
+  return ocrWorker;
+}
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => res({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('صورة غير صالحة')); };
+    img.src = url;
+  });
+}
+/**
+ * يقرأ الصورة على شرائح أفقية متداخلة (الخطوط السوداء للباركود تشوّش القراءة لو قرأنا الصورة كاملة)،
+ * كل شريحة أبيض وأسود، ويختار الرقم اللي تكرر أكثر بين الشرائح.
+ */
+async function ocrPhoto(file) {
+  toast(ocrWorker ? 'جاري قراءة الرقم المكتوب…' : 'جاري قراءة الرقم المكتوب… (أول مرة تاخذ ثواني إضافية)', 30000);
+  let url = '';
+  try {
+    const w = await getOcr();
+    const L = await loadImage(file); url = L.url;
+    const img = L.img, k = Math.min(1, 1400 / img.width), W = Math.round(img.width * k), H = Math.round(img.height * k);
+    const bh = Math.max(40, Math.round(H * 0.16)), step = Math.max(10, Math.round(bh / 3)), votes = {};
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = bh;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    for (let top = 0; top < H - step; top += step) {
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, bh);
+      g.drawImage(img, 0, top / k, img.width, bh / k, 0, 0, W, bh);
+      const d = g.getImageData(0, 0, W, bh), px = d.data;
+      for (let i = 0; i < px.length; i += 4) { const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; px[i] = px[i + 1] = px[i + 2] = y > 150 ? 255 : 0; }
+      g.putImageData(d, 0, 0);
+      const { data } = await w.recognize(cv);
+      const c = normalizeOcr(data.text);
+      if (c) votes[c] = (votes[c] || 0) + 1;
+    }
+    const best = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || '';
+    $('toast').style.display = 'none';
+    showOcrConfirm(best, url);
+  } catch (err) {
+    console.warn('ocr', err);
+    if (url) URL.revokeObjectURL(url);
+    toast('ما قدرت أقرأ الباركود ولا الرقم — صوّره قريب وواضح، أو اكتبه يدوي', 5000);
+  }
+}
+function showOcrConfirm(code, preview) {
+  $('ocrImg').src = preview;
+  $('ocrVal').value = code;
+  updOcrKind();
+  $('ocrModal').style.display = 'flex';
+  if (!code) $('ocrVal').focus();
+}
+function updOcrKind() {
+  const k = classifyBarcode($('ocrVal').value);
+  $('ocrKind').textContent = k === 'new' ? '✓ باركود جديد (SPLC)' : k === 'old' ? '✓ باركود قديم (SPL)' : '⚠ الصيغة غير معروفة — صحح الرقم من الصورة';
+  $('ocrKind').style.color = k ? 'var(--ok)' : 'var(--warn)';
+  $('ocrOk').disabled = !k && !(scanTarget && scanTarget.find && $('ocrVal').value.trim());
+}
+function closeOcr() { $('ocrModal').style.display = 'none'; const u = $('ocrImg').src; if (u.startsWith('blob:')) URL.revokeObjectURL(u); }
+
+function setChip(f) { document.querySelectorAll('.chip[data-f]').forEach((x) => x.classList.toggle('on', x.dataset.f === f)); }
+
+/* ---------- الأحداث ---------- */
+$('team').addEventListener('change', onTeam);
+$('empSel').addEventListener('change', validateLogin);
+$('empTxt').addEventListener('input', validateLogin);
+$('start').addEventListener('click', start);
+$('saveAll').addEventListener('click', saveAll);
+$('switch').addEventListener('click', () => {
+  if (S.dirty.size && !confirm('عندك تعديلات ما انحفظت. تبي تطلع بدون حفظ؟')) return;
+  clearTimeout(pollT); S.dirty.clear(); S.drafts.clear(); $('work').classList.add('hidden'); $('login').classList.remove('hidden'); init();
+});
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); if (b.dataset.m === 'scan') openScanner({ find: true }); }));
+let qT;
+$('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 250); });
+document.querySelectorAll('.chip[data-f]').forEach((b) => b.addEventListener('click', () => { S.filter = b.dataset.f; setChip(S.filter); render(); }));
+$('manualGo').addEventListener('click', () => findAsset($('manualQ').value));
+$('manualQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findAsset($('manualQ').value); } });
+$('scanGo').addEventListener('click', () => openScanner({ find: true }));
+$('closeScan').addEventListener('click', closeScanner);
+$('showFallback').addEventListener('click', () => $('photo').click());
+$('ocrVal').addEventListener('input', () => { $('ocrVal').value = $('ocrVal').value.toUpperCase(); updOcrKind(); });
+$('ocrCancel').addEventListener('click', closeOcr);
+$('ocrOk').addEventListener('click', () => { const v = $('ocrVal').value.trim().toUpperCase(); closeOcr(); if (v) applyScan(v); });
+$('photo').addEventListener('change', onPhoto);
+window.addEventListener('beforeunload', (e) => { if (S.dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+init();
+</script>
+</body>
+</html>
