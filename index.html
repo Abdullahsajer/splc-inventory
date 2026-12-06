@@ -80,6 +80,10 @@
   .snbox{margin-top:8px;padding:8px 10px;border:1px dashed #9cc3ea;border-radius:10px;background:#f5f9fd}
   .req{color:var(--err);font-weight:700}
   .tag{display:inline-block;font-size:12px;background:#e8f0fa;color:var(--pri);border-radius:6px;padding:1px 7px;margin-inline-start:6px;vertical-align:middle}
+  .sitebox{margin-top:8px}
+  .sitebox select{padding:9px 10px;font-size:15px}
+  #typeFilter{margin-top:8px;padding:9px 10px;font-size:15px}
+  #typeFilter.on{border-color:var(--pri);background:#eaf3fc;font-weight:600}
   .hidden{display:none!important}
 </style>
 </head>
@@ -118,6 +122,7 @@
       </div>
       <div id="listTools">
         <input type="text" id="q" placeholder="فلترة بالرقم أو الباركود أو الاسم…">
+        <select id="typeFilter" aria-label="فلترة حسب نوع الأصل"><option value="">كل الأنواع</option></select>
         <div class="chips">
           <button class="chip on" data-f="pending">المتبقي</button>
           <button class="chip" data-f="done">تم جرده</button>
@@ -163,7 +168,7 @@
 'use strict';
 /* ---------- الحالة ---------- */
 // drafts: تعديلات ما انحفظت لكل أصل — تبقى حتى لو تغيّرت الفلترة أو طريقة الاختيار
-const S = { teams: [], team: '', emp: '', assets: [], byNo: new Map(), dirty: new Set(), drafts: new Map(), filter: 'pending', q: '', mode: 'list', single: null,
+const S = { teams: [], team: '', emp: '', assets: [], byNo: new Map(), dirty: new Set(), drafts: new Map(), filter: 'pending', q: '', type: '', sites: [], mode: 'list', single: null,
   claims: {}, ver: 0, skew: 0, overwrite: new Set(), claimedAt: new Map() };
 const POLL_MS = window.__POLL_MS || 15000; // كل 15 ثانية يسحب تحديثات زملائه
 const BARCODE_RE = /^[A-Za-z0-9\-_.\/]{1,64}$/;
@@ -244,6 +249,7 @@ async function init() {
     const r = await api('getTeams');
     if (!r.ok) throw new Error(r.error);
     S.teams = r.teams;
+    S.sites = r.sites || [];
     const sel = $('team');
     sel.innerHTML = '';
     sel.appendChild(el('option', { value: '', text: '— اختر المجموعة —' }));
@@ -285,7 +291,8 @@ async function start() {
     const r = await api('getAssets', S.team);
     if (!r.ok) throw new Error(r.error);
     S.assets = r.assets; S.byNo = new Map(r.assets.map((a) => [a.assetNo, a]));
-    S.dirty.clear(); S.drafts.clear(); S.single = null;
+    S.dirty.clear(); S.drafts.clear(); S.single = null; S.type = '';
+    buildTypeFilter();
     $('who').textContent = `${S.team} — الجارد: ${S.emp}`;
     $('login').classList.add('hidden'); $('work').classList.remove('hidden');
     S.claims = {}; S.ver = 0; S.overwrite.clear(); S.claimedAt.clear();
@@ -323,10 +330,32 @@ function findAsset(raw) {
 function matches(a) {
   if (S.filter === 'pending' && isDone(a)) return false;
   if (S.filter === 'done' && !isDone(a)) return false;
+  if (S.type.startsWith('m:') && a.minor !== S.type.slice(2)) return false;
+  if (S.type.startsWith('d:') && a.desc !== S.type.slice(2)) return false;
   if (!S.q) return true;
   const q = S.q.toLowerCase();
-  return [a.assetNo, a.desc, a.employee, a.employeeId, a.serialNumber, a.oldBarcode, a.newBarcode].some((v) => (v || '').toLowerCase().includes(q));
+  return [a.assetNo, a.desc, a.employee, a.employeeId, a.serialNumber, a.site, a.oldBarcode, a.newBarcode].some((v) => (v || '').toLowerCase().includes(q));
 }
+/** قائمة الفلترة: التصنيف (كل اللابتوب...) وتحته الأوصاف، مع العدد — من أصول المجموعة فقط */
+function buildTypeFilter() {
+  const sel = $('typeFilter');
+  const groups = new Map();
+  S.assets.forEach((a) => {
+    const m = a.minor || 'غير مصنف';
+    if (!groups.has(m)) groups.set(m, { n: 0, d: new Map() });
+    const g = groups.get(m); g.n++; g.d.set(a.desc, (g.d.get(a.desc) || 0) + 1);
+  });
+  sel.innerHTML = '';
+  sel.appendChild(el('option', { value: '', text: `كل الأنواع (${S.assets.length})` }));
+  [...groups.entries()].sort((x, y) => y[1].n - x[1].n).forEach(([m, g]) => {
+    const og = el('optgroup', { label: `${m} (${g.n})` });
+    og.appendChild(el('option', { value: 'm:' + m, text: `كل ${m} (${g.n})` }));
+    if (g.d.size > 1) [...g.d.entries()].sort((x, y) => y[1] - x[1]).forEach(([d, n]) => og.appendChild(el('option', { value: 'd:' + d, text: `${d} (${n})` })));
+    sel.appendChild(og);
+  });
+  sel.value = S.type; sel.classList.toggle('on', !!S.type);
+}
+
 function render() {
   const list = $('list');
   list.innerHTML = '';
@@ -382,6 +411,14 @@ function card(a) {
   const tick = el('div', { class: 'tick' });
   c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc }, [a.needsSerial ? el('span', { class: 'tag', text: '💻 لابتوب' }) : null])]), tick]));
   c.appendChild(el('div', { class: 'who hidden' }));
+  // الموقع الفرعي (اختياري) — تحت رقم الأصل
+  const siteSel = el('select', { 'data-k': 'site', 'aria-label': 'موقع الأصل' });
+  siteSel.appendChild(el('option', { value: '', text: '— اختر الموقع —' }));
+  const siteList = S.sites.slice(); if (v.site && !siteList.includes(v.site)) siteList.push(v.site);
+  siteList.forEach((x) => siteSel.appendChild(el('option', { value: x, text: x })));
+  siteSel.value = v.site || '';
+  siteSel.addEventListener('change', () => markDirty(a.assetNo));
+  c.appendChild(el('div', { class: 'sitebox' }, [el('label', { text: '📍 موقع الأصل' }), siteSel]));
   // الرقم التسلسلي: يظهر للابتوب فقط، تحت اسم الأصل، وإلزامي لو الأصل موجود
   if (a.needsSerial) {
     const sf = field('🔢 الرقم التسلسلي (S/N)', 'ltr', v.serialNumber, a, 'serialNumber', true);
@@ -422,7 +459,7 @@ function applyState(c, a) {
     : other ? `✓ جرده ${a.invEmp} — ${a.status} — ${a.time}` : '';
   who.classList.toggle('hidden', !who.textContent);
   const freeze = !!lock || other;
-  c.querySelectorAll('input, .status button, .cam').forEach((x) => (x.disabled = freeze));
+  c.querySelectorAll('input, select, .status button, .cam').forEach((x) => (x.disabled = freeze));
   const btn = c.querySelector('.btn-ok');
   if (btn.dataset.arm) return;
   btn.disabled = !!lock;
@@ -430,11 +467,11 @@ function applyState(c, a) {
 }
 function refreshInputs(c, a) {
   const set = (k, v) => { const i = c.querySelector(`[data-k="${k}"]`); if (i && document.activeElement !== i) i.value = v || ''; };
-  set('employee', a.employee); set('employeeId', a.employeeId); set('serialNumber', a.serialNumber); set('newBarcode', a.newBarcode); set('oldBarcode', a.oldBarcode);
+  set('employee', a.employee); set('employeeId', a.employeeId); set('serialNumber', a.serialNumber); set('site', a.site); set('newBarcode', a.newBarcode); set('oldBarcode', a.oldBarcode);
 }
 function readCard(c, no) {
   const val = (k) => { const i = c.querySelector(`[data-k="${k}"]`); return i ? (i.value || '').trim() : ''; };
-  return { assetNo: no, newBarcode: val('newBarcode').toUpperCase(), oldBarcode: val('oldBarcode').toUpperCase(), employee: val('employee'), employeeId: val('employeeId'), serialNumber: val('serialNumber').replace(/\s+/g, '').toUpperCase(), status: c.dataset.status, method: c.dataset.method };
+  return { assetNo: no, newBarcode: val('newBarcode').toUpperCase(), oldBarcode: val('oldBarcode').toUpperCase(), employee: val('employee'), employeeId: val('employeeId'), serialNumber: val('serialNumber').replace(/\s+/g, '').toUpperCase(), site: val('site'), status: c.dataset.status, method: c.dataset.method };
 }
 function refreshSaveAll() { $('saveAll').textContent = `حفظ الكل (${S.dirty.size})`; $('saveAll').disabled = !S.dirty.size; }
 function markDirty(no, method) {
@@ -485,7 +522,7 @@ async function send(items) {
     okCount++;
     const it = items.find((x) => x.assetNo === res.assetNo);
     const a = S.byNo.get(res.assetNo);
-    Object.assign(a, { newBarcode: it.newBarcode, oldBarcode: it.oldBarcode, employee: it.employee, employeeId: it.employeeId, serialNumber: it.serialNumber, status: it.status, date: res.date, time: res.time, invEmp: S.emp });
+    Object.assign(a, { newBarcode: it.newBarcode, oldBarcode: it.oldBarcode, employee: it.employee, employeeId: it.employeeId, serialNumber: it.serialNumber, site: it.site, status: it.status, date: res.date, time: res.time, invEmp: S.emp });
     S.dirty.delete(res.assetNo); S.drafts.delete(res.assetNo); S.overwrite.delete(res.assetNo);
     delete S.claims[res.assetNo]; S.claimedAt.delete(res.assetNo);
     const c = $('a-' + res.assetNo);
@@ -611,7 +648,7 @@ function applyUpdates(r) {
     r.assets.forEach((n) => {
       const a = S.byNo.get(n.assetNo);
       if (!a) return;
-      const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId', 'serialNumber'].some((k) => (a[k] || '') !== (n[k] || ''));
+      const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId', 'serialNumber', 'site'].some((k) => (a[k] || '') !== (n[k] || ''));
       if (!changed) return;
       if (n.invEmp && n.invEmp !== S.emp && (a.invEmp !== n.invEmp || a.time !== n.time)) byOthers++;
       Object.assign(a, n);
@@ -795,6 +832,7 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
 let qT;
 $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 250); });
 document.querySelectorAll('.chip[data-f]').forEach((b) => b.addEventListener('click', () => { S.filter = b.dataset.f; setChip(S.filter); render(); }));
+$('typeFilter').addEventListener('change', (e) => { S.type = e.target.value; e.target.classList.toggle('on', !!S.type); render(); });
 $('manualGo').addEventListener('click', () => findAsset($('manualQ').value));
 $('manualQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findAsset($('manualQ').value); } });
 $('scanGo').addEventListener('click', () => openScanner({ find: true }));
