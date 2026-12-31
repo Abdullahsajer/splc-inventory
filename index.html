@@ -84,6 +84,13 @@
   .sitebox select{padding:9px 10px;font-size:15px}
   #typeFilter{margin-top:8px;padding:9px 10px;font-size:15px}
   #typeFilter.on{border-color:var(--pri);background:#eaf3fc;font-weight:600}
+  .addbox{max-height:92vh;overflow:auto}
+  .sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+  .sug .note{width:100%}
+  .bad-f{border-color:var(--err)!important;outline:2px solid #f3b6ae}
+  .newtag{background:#fff1d6;color:#8a5300}
+  .addnf{text-align:center;padding:22px 14px;background:#fff;border:1px dashed #9cc3ea;border-radius:12px}
+  #addModal{z-index:25}
   .hidden{display:none!important}
 </style>
 </head>
@@ -110,6 +117,7 @@
       <div class="row" style="margin-bottom:6px">
         <div style="font-size:14px"><b id="cnt">0 / 0</b> تم جردها <span class="live" id="live"><i></i>مباشر</span></div>
         <div style="text-align:left;flex:0 0 auto">
+          <button class="btn-ok" id="addBtn" style="padding:7px 10px;font-size:13px">➕ أصل جديد</button>
           <button class="btn-ghost" id="switch" style="padding:7px 10px;font-size:13px">تغيير</button>
           <button class="btn" id="saveAll" style="padding:7px 10px;font-size:13px" disabled>حفظ الكل (0)</button>
         </div>
@@ -161,6 +169,39 @@
     </div>
   </div>
 </div>
+<div class="modal" id="addModal">
+  <div class="box addbox">
+    <div class="row" style="margin-bottom:4px"><b style="font-size:16px">➕ إضافة أصل جديد</b><span class="mut" style="flex:0 0 auto;font-size:12px" id="addTeam"></span></div>
+    <p class="hint" style="margin:0 0 6px">للأصل الموجود فعلياً وغير المسجل في القائمة. يأخذ رقم مؤقت NEW تلقائياً.</p>
+    <label>الباركود الجديد (SPLC) <span class="req">*</span></label>
+    <div class="inp"><input type="text" id="addNewBc" class="ltr" placeholder="SPLC000001" autocapitalize="characters" autocomplete="off" maxlength="12"><button class="cam" type="button" id="addNewBcCam" title="مسح بالكاميرا">📷</button></div>
+    <label>التصنيف <span class="req">*</span></label>
+    <select id="addCat"></select>
+    <div id="addCatNewBox" class="hidden">
+      <input type="text" id="addCatNew" placeholder="اكتب التصنيف، مثلاً: كرسي ظهر" maxlength="60" autocomplete="off">
+      <div id="addCatSug" class="sug"></div>
+    </div>
+    <label>موقع الأصل <span class="req">*</span></label>
+    <select id="addSite"></select>
+    <div id="addSnBox" class="hidden">
+      <label>🔢 الرقم التسلسلي (S/N) <span class="req">*</span></label>
+      <div class="inp"><input type="text" id="addSn" class="ltr" autocapitalize="characters" autocomplete="off" maxlength="40"><button class="cam" type="button" id="addSnCam" title="مسح بالكاميرا">📷</button></div>
+    </div>
+    <label>وصف الأصل (اختياري)</label>
+    <input type="text" id="addDesc" placeholder="مثلاً: Lenovo T14 أو كرسي مكتب أسود" maxlength="120" autocomplete="off">
+    <label>👤 اسم المستفيد (صاحب العهدة)</label>
+    <input type="text" id="addEmp" maxlength="120" autocomplete="off">
+    <label>🪪 رقم هوية المستفيد</label>
+    <input type="text" id="addEmpId" class="ltr" inputmode="numeric" maxlength="15" autocomplete="off">
+    <label>الباركود القديم (SPL) — لو عليه ملصق قديم</label>
+    <div class="inp"><input type="text" id="addOldBc" class="ltr" placeholder="SPL0130008" autocapitalize="characters" autocomplete="off" maxlength="64"><button class="cam" type="button" id="addOldBcCam" title="مسح بالكاميرا">📷</button></div>
+    <div class="msg hidden" id="addMsg"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn-ghost" id="addCancel" type="button">إلغاء</button>
+      <button class="btn-ok" id="addSave" type="button">✓ حفظ الأصل</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -168,7 +209,7 @@
 'use strict';
 /* ---------- الحالة ---------- */
 // drafts: تعديلات ما انحفظت لكل أصل — تبقى حتى لو تغيّرت الفلترة أو طريقة الاختيار
-const S = { teams: [], team: '', emp: '', assets: [], byNo: new Map(), dirty: new Set(), drafts: new Map(), filter: 'pending', q: '', type: '', sites: [], mode: 'list', single: null,
+const S = { teams: [], team: '', emp: '', assets: [], byNo: new Map(), dirty: new Set(), drafts: new Map(), filter: 'pending', q: '', type: '', sites: [], cats: [], notFound: '', mode: 'list', single: null,
   claims: {}, ver: 0, skew: 0, overwrite: new Set(), claimedAt: new Map() };
 const POLL_MS = window.__POLL_MS || 15000; // كل 15 ثانية يسحب تحديثات زملائه
 const BARCODE_RE = /^[A-Za-z0-9\-_.\/]{1,64}$/;
@@ -250,6 +291,7 @@ async function init() {
     if (!r.ok) throw new Error(r.error);
     S.teams = r.teams;
     S.sites = r.sites || [];
+    S.cats = r.categories || [];
     const sel = $('team');
     sel.innerHTML = '';
     sel.appendChild(el('option', { value: '', text: '— اختر المجموعة —' }));
@@ -306,7 +348,7 @@ async function start() {
 
 /* ---------- طريقة اختيار الأصل: قائمة / باركود / يدوي ---------- */
 function setMode(m) {
-  S.mode = m; S.single = null;
+  S.mode = m; S.single = null; S.notFound = '';
   document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('listTools').classList.toggle('hidden', m !== 'list');
   $('manualTools').classList.toggle('hidden', m !== 'manual');
@@ -319,7 +361,8 @@ function findAsset(raw) {
   const v = String(raw || '').trim().toLowerCase();
   if (!v) return;
   const a = S.assets.find((x) => [x.assetNo, x.newBarcode, x.oldBarcode, x.serialNumber].some((f) => f && f.toLowerCase() === v));
-  if (!a) { S.single = null; render(); return toast('ما لقيت أصل بهذا الرقم/الباركود في مجموعتك: ' + raw, 4000); }
+  if (!a) { S.single = null; S.notFound = String(raw).trim(); render(); return; }
+  S.notFound = '';
   S.single = a.assetNo; render();
   const c = $('a-' + a.assetNo); if (c) c.classList.add('focus');
   if (doneByOther(a)) toast(`هذا الأصل جرده ${a.invEmp} الساعة ${a.time}`, 4000);
@@ -360,6 +403,15 @@ function render() {
   const list = $('list');
   list.innerHTML = '';
   if (S.mode !== 'list') {
+    if (!S.single && S.notFound) {
+      list.appendChild(el('div', { class: 'addnf' }, [
+        el('div', { style: 'font-weight:600;margin-bottom:4px', text: 'ما لقيت هذا الأصل في قائمة مجموعتك' }),
+        el('div', { class: 'ltr', style: 'font-family:Consolas,monospace;margin-bottom:10px', text: S.notFound }),
+        el('div', { class: 'note', style: 'margin-bottom:10px', text: 'لو الأصل موجود قدامك وغير مسجل، أضفه كأصل جديد.' }),
+        el('button', { class: 'btn-ok', type: 'button', text: '➕ أضفه كأصل جديد', onclick: () => openAdd({ code: S.notFound }) })
+      ]));
+      return;
+    }
     if (!S.single) {
       list.appendChild(el('div', { class: 'empty', text: S.mode === 'scan' ? 'اضغط "امسح باركود الأصل" — يقبل الباركود القديم أو الجديد أو رقم الأصل' : 'اكتب رقم الأصل أو الباركود واضغط بحث' }));
       return;
@@ -409,7 +461,7 @@ function card(a) {
   c.dataset.method = d ? d.method : 'Manual';
   c.dataset.status = d ? d.status : (a.status || 'موجود');
   const tick = el('div', { class: 'tick' });
-  c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc }, [a.needsSerial ? el('span', { class: 'tag', text: '💻 لابتوب' }) : null])]), tick]));
+  c.appendChild(el('div', { class: 'head' }, [el('div', null, [el('div', { class: 'ano', text: a.assetNo }), el('div', { class: 'desc', text: a.desc }, [a.needsSerial ? el('span', { class: 'tag', text: '💻 لابتوب' }) : null, a.isNew ? el('span', { class: 'tag newtag', text: '🆕 مضاف أثناء الجرد' }) : null])]), tick]));
   c.appendChild(el('div', { class: 'who hidden' }));
   // الموقع الفرعي (اختياري) — تحت رقم الأصل
   const siteSel = el('select', { 'data-k': 'site', 'aria-label': 'موقع الأصل' });
@@ -599,10 +651,11 @@ function goNext(no) {
   c.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function updateProgress() {
-  const done = S.assets.filter(isDone).length, total = S.assets.length;
+  const reg = S.assets.filter((a) => !a.isNew), added = S.assets.length - reg.length;
+  const done = reg.filter(isDone).length, total = reg.length;
   const mine = S.assets.filter((a) => isDone(a) && a.invEmp === S.emp).length;
   $('cnt').textContent = `${done} / ${total}`;
-  $('cnt').title = `منها ${mine} بواسطتك`;
+  $('cnt').title = `منها ${mine} بواسطتك` + (added ? ` · + ${added} أصل جديد مضاف` : '');
   $('pbar').style.width = (total ? (done / total) * 100 : 0) + '%';
 }
 
@@ -642,12 +695,16 @@ function applyUpdates(r) {
   S.skew = r.now - Date.now();
   const touched = new Set([...Object.keys(S.claims), ...Object.keys(r.claims || {})]);
   S.claims = r.claims || {};
-  let byOthers = 0;
+  let byOthers = 0, addedByOthers = 0;
   if (r.assets) {
     S.ver = r.now;
     r.assets.forEach((n) => {
       const a = S.byNo.get(n.assetNo);
-      if (!a) return;
+      if (!a) {
+        // أصل جديد أضافه زميل
+        S.assets.unshift(n); S.byNo.set(n.assetNo, n); addedByOthers++;
+        return;
+      }
       const changed = ['status', 'invEmp', 'date', 'time', 'newBarcode', 'oldBarcode', 'employee', 'employeeId', 'serialNumber', 'site'].some((k) => (a[k] || '') !== (n[k] || ''));
       if (!changed) return;
       if (n.invEmp && n.invEmp !== S.emp && (a.invEmp !== n.invEmp || a.time !== n.time)) byOthers++;
@@ -662,9 +719,135 @@ function applyUpdates(r) {
     applyState(c, a);
   });
   if (byOthers) toast(`زملاؤك جردوا ${byOthers} أصل — تضللت عندك`);
+  if (addedByOthers) {
+    buildTypeFilter();
+    const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+    if (!typing && S.mode === 'list') render();
+    toast(`زملاؤك أضافوا ${addedByOthers} أصل جديد`);
+  }
   updateProgress();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+/* ---------- إضافة أصل جديد (غير موجود في القائمة) ---------- */
+// نسخة من Logic.normCat / CAT_ALIASES / suggestCategory / needsSerial — أي تعديل هناك يتعدل هنا
+function normCat(s) {
+  return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .split(' ').map((w) => (w.length > 3 && w.indexOf('ال') === 0 ? w.slice(2) : w)).join(' ');
+}
+const CAT_ALIASES = {
+  'كرسي': 'Furniture And Fixture', 'كراسي': 'Furniture And Fixture', 'مكتب': 'Furniture And Fixture', 'طاوله': 'Furniture And Fixture',
+  'دولاب': 'Furniture And Fixture', 'خزانه': 'Furniture And Fixture', 'رف': 'Furniture And Fixture', 'كنب': 'Furniture And Fixture',
+  'اثاث': 'Furniture And Fixture', 'chair': 'Furniture And Fixture', 'desk': 'Furniture And Fixture', 'table': 'Furniture And Fixture',
+  'ثلاجه': 'Hospitality Devices', 'ميكرويف': 'Hospitality Devices', 'غلايه': 'Hospitality Devices', 'قهوه': 'Hospitality Devices', 'ضيافه': 'Hospitality Devices',
+  'لابتوب': 'Labtop', 'لاب توب': 'Labtop', 'محمول': 'Labtop', 'laptop': 'Labtop', 'notebook': 'Labtop',
+  'كمبيوتر': 'Desktop', 'حاسب': 'Desktop', 'pc': 'Desktop', 'computer': 'Desktop',
+  'شاشه': 'Screen', 'تلفزيون': 'Screen', 'monitor': 'Screen', 'tv': 'Screen',
+  'طابعه': 'Printers And Scanners', 'سكانر': 'Printers And Scanners', 'ماسح': 'Printers And Scanners', 'printer': 'Printers And Scanners', 'scanner': 'Printers And Scanners',
+  'بروجكتر': 'Projector', 'جهاز عرض': 'Projector',
+  'جوال': 'Communication Devices', 'هاتف': 'Communication Devices', 'تلفون': 'Communication Devices', 'راوتر': 'Communication Devices', 'phone': 'Communication Devices',
+  'سيرفر': 'Servers', 'خادم': 'Servers', 'server': 'Servers',
+  'فرز': 'Sorting Devices', 'ماوس': 'Accesorries', 'كيبورد': 'Accesorries', 'لوحه مفاتيح': 'Accesorries', 'سماعه': 'Accesorries', 'شاحن': 'Accesorries'
+};
+function suggestCategory(input, cats) {
+  const q = normCat(input), out = { exact: null, suggestions: [] };
+  if (!q) return out;
+  const byNorm = {}; cats.forEach((c) => { byNorm[normCat(c)] = c; });
+  if (byNorm[q]) { out.exact = byNorm[q]; return out; }
+  const add = (c) => { if (c && !out.suggestions.includes(c) && out.suggestions.length < 3) out.suggestions.push(c); };
+  Object.keys(CAT_ALIASES).forEach((k) => {
+    const nk = normCat(k);
+    if (q.includes(nk) || (q.length >= 3 && nk.includes(q))) cats.forEach((c) => { if (normCat(c) === normCat(CAT_ALIASES[k])) add(c); });
+  });
+  cats.forEach((c) => { const nc = normCat(c); if (q.length >= 3 && (nc.includes(q) || q.includes(nc))) add(c); });
+  return out;
+}
+const SERIAL_CATS = ['labtop', 'laptop', 'لابتوب', 'لاب توب', 'حاسب محمول', 'notebook'].map(normCat);
+const catNeedsSerial = (c) => SERIAL_CATS.includes(normCat(c));
+
+function addCategoryValue() {
+  return $('addCat').value === '__new__' ? $('addCatNew').value.trim() : $('addCat').value;
+}
+function updAddSerial() { $('addSnBox').classList.toggle('hidden', !catNeedsSerial(addCategoryValue())); }
+function addMsg(msg, field) {
+  $('addMsg').textContent = msg || ''; $('addMsg').classList.toggle('hidden', !msg);
+  document.querySelectorAll('#addModal .bad-f').forEach((x) => x.classList.remove('bad-f'));
+  const map = { newBarcode: 'addNewBc', oldBarcode: 'addOldBc', category: 'addCat', site: 'addSite', serialNumber: 'addSn', employeeId: 'addEmpId' };
+  if (field && map[field]) { const f = $(map[field]); f.classList.add('bad-f'); f.focus(); }
+}
+function openAdd(prefill) {
+  const p = prefill || {};
+  $('addTeam').textContent = S.team;
+  const cat = $('addCat'); cat.innerHTML = '';
+  cat.appendChild(el('option', { value: '', text: '— اختر التصنيف —' }));
+  S.cats.slice().sort((a, b) => a.localeCompare(b)).forEach((c) => cat.appendChild(el('option', { value: c, text: c })));
+  cat.appendChild(el('option', { value: '__new__', text: '➕ تصنيف جديد…' }));
+  const site = $('addSite'); site.innerHTML = '';
+  site.appendChild(el('option', { value: '', text: '— اختر الموقع —' }));
+  S.sites.forEach((x) => site.appendChild(el('option', { value: x, text: x })));
+  ['addNewBc', 'addCatNew', 'addSn', 'addDesc', 'addEmp', 'addEmpId', 'addOldBc'].forEach((id) => { $(id).value = ''; });
+  $('addCatNewBox').classList.add('hidden'); $('addCatSug').innerHTML = '';
+  const code = String(p.code || '').trim().toUpperCase();
+  const k = classifyBarcode(code);
+  if (k === 'new') $('addNewBc').value = code; else if (k === 'old') $('addOldBc').value = code;
+  addMsg(''); updAddSerial();
+  $('addModal').style.display = 'flex';
+  if (!$('addNewBc').value) $('addNewBc').focus();
+}
+function closeAdd() { $('addModal').style.display = 'none'; }
+function onNewCatInput() {
+  const box = $('addCatSug'); box.innerHTML = '';
+  const v = $('addCatNew').value;
+  const r = suggestCategory(v, S.cats);
+  if (r.exact) {
+    box.appendChild(el('div', { class: 'note', text: `"${r.exact}" موجود — بنستخدمه` }));
+  } else if (r.suggestions.length) {
+    box.appendChild(el('div', { class: 'note', text: 'تقصد تصنيف موجود؟' }));
+    r.suggestions.forEach((c) => box.appendChild(el('button', { type: 'button', class: 'chip', text: c, onclick: () => {
+      $('addCat').value = c; $('addCatNewBox').classList.add('hidden'); box.innerHTML = ''; updAddSerial();
+    } })));
+  } else if (normCat(v).length >= 2) {
+    box.appendChild(el('div', { class: 'note', text: 'تصنيف جديد — بينضاف للقائمة ويصير متاح لزملائك' }));
+  }
+  updAddSerial();
+}
+async function saveNew() {
+  let category = addCategoryValue();
+  const sug = $('addCat').value === '__new__' ? suggestCategory(category, S.cats) : null;
+  if (sug && sug.exact) category = sug.exact;
+  const p = {
+    team: S.team, inventoryEmployee: S.emp, method: $('addNewBc').dataset.method || 'Manual',
+    newBarcode: $('addNewBc').value.trim().toUpperCase(), oldBarcode: $('addOldBc').value.trim().toUpperCase(),
+    category, site: $('addSite').value, serialNumber: $('addSn').value.replace(/\s+/g, '').toUpperCase(),
+    description: $('addDesc').value.trim(), employee: $('addEmp').value.trim(), employeeId: $('addEmpId').value.trim()
+  };
+  // تحقق سريع قبل الإرسال (الخادم يتحقق بالكامل)
+  if (!p.newBarcode) return addMsg('الباركود الجديد (SPLC) مطلوب', 'newBarcode');
+  if (!NEW_BC_RE.test(p.newBarcode)) return addMsg(OLD_BC_RE.test(p.newBarcode) ? 'هذا باركود قديم — حطه في خانة الباركود القديم' : 'الباركود الجديد لازم يكون SPLC + 6 أرقام', 'newBarcode');
+  if (!p.category) return addMsg('اختر التصنيف', 'category');
+  if (!p.site) return addMsg('اختر موقع الأصل', 'site');
+  if (catNeedsSerial(p.category) && !p.serialNumber) return addMsg('الرقم التسلسلي مطلوب للابتوب', 'serialNumber');
+  if (p.employeeId && !/^[0-9٠-٩]{1,15}$/.test(p.employeeId)) return addMsg('رقم الهوية: أرقام فقط', 'employeeId');
+  const btn = $('addSave'); btn.disabled = true; btn.textContent = 'جاري الحفظ…';
+  try {
+    const r = await api('addAsset', p);
+    if (!r.ok) return addMsg(r.error || 'تعذر الحفظ', r.field);
+    const a = r.asset;
+    S.assets.unshift(a); S.byNo.set(a.assetNo, a);
+    if (r.newCategory && !S.cats.includes(a.minor)) S.cats.push(a.minor);
+    closeAdd(); buildTypeFilter();
+    if (S.mode !== 'list') S.single = a.assetNo;
+    render(); updateProgress();
+    const c = $('a-' + a.assetNo); if (c) { c.classList.add('focus'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    if (navigator.vibrate) navigator.vibrate(60);
+    toast(`✓ انضاف الأصل ${a.assetNo} — ${a.newBarcode}` + (r.newCategory ? ' (تصنيف جديد)' : ''), 4000);
+  } catch (e) {
+    addMsg(e.message || 'تعذر الاتصال — تأكد من الإنترنت');
+  } finally {
+    btn.disabled = false; btn.textContent = '✓ حفظ الأصل';
+  }
+}
 
 /* ---------- المسح بالكاميرا ---------- */
 let scanner = null, scanTarget = null;
@@ -712,6 +895,12 @@ function onScanned(text) {
 function applyScan(v) {
   if (!scanTarget) return;
   if (scanTarget.find) return findAsset(v);
+  if (scanTarget.add) {
+    const k = classifyBarcode(v);
+    const inp = k === 'new' ? $('addNewBc') : k === 'old' ? $('addOldBc') : scanTarget.input;
+    inp.value = v; if (inp === $('addNewBc')) inp.dataset.method = 'Scan';
+    return toast('تمت القراءة: ' + v);
+  }
   const c = $('a-' + scanTarget.assetNo);
   const kind = classifyBarcode(v);
   let input = scanTarget.input, note = '';
@@ -834,6 +1023,17 @@ $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() =
 document.querySelectorAll('.chip[data-f]').forEach((b) => b.addEventListener('click', () => { S.filter = b.dataset.f; setChip(S.filter); render(); }));
 $('typeFilter').addEventListener('change', (e) => { S.type = e.target.value; e.target.classList.toggle('on', !!S.type); render(); });
 $('manualGo').addEventListener('click', () => findAsset($('manualQ').value));
+$('addBtn').addEventListener('click', () => openAdd({}));
+['addNewBc', 'addCat', 'addCatNew', 'addSite', 'addSn', 'addEmpId', 'addOldBc'].forEach((id) => $(id).addEventListener(id === 'addCat' || id === 'addSite' ? 'change' : 'input', () => { if (!$('addMsg').classList.contains('hidden')) addMsg(''); }));
+$('addCancel').addEventListener('click', closeAdd);
+$('addSave').addEventListener('click', saveNew);
+$('addCat').addEventListener('change', () => { const nw = $('addCat').value === '__new__'; $('addCatNewBox').classList.toggle('hidden', !nw); if (nw) $('addCatNew').focus(); updAddSerial(); });
+$('addCatNew').addEventListener('input', onNewCatInput);
+$('addNewBc').addEventListener('input', () => { $('addNewBc').dataset.method = 'Manual'; });
+['addNewBc', 'addOldBc', 'addSn'].forEach((id) => $(id).addEventListener('blur', () => { $(id).value = $(id).value.replace(/\s+/g, '').toUpperCase(); }));
+$('addNewBcCam').addEventListener('click', () => openScanner({ add: true, input: $('addNewBc') }));
+$('addOldBcCam').addEventListener('click', () => openScanner({ add: true, input: $('addOldBc') }));
+$('addSnCam').addEventListener('click', () => openScanner({ add: true, input: $('addSn') }));
 $('manualQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findAsset($('manualQ').value); } });
 $('scanGo').addEventListener('click', () => openScanner({ find: true }));
 $('closeScan').addEventListener('click', closeScanner);
